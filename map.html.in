@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Карта заметок</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f9f6ec;color:#243e43;font:16px system-ui}
+header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:15px 4%;border-bottom:2px solid}
+h1{margin:0 auto 0 0;font:italic bold 30px Georgia}
+button,input{font:inherit;color:inherit;background:#fffdf7;border:1px solid #94a5a1;border-radius:8px;padding:7px 11px;max-width:100%}
+button{cursor:pointer;overflow-wrap:anywhere}
+button:hover,button:focus{background:#ffdf92}
+main{display:grid;grid-template-columns:1fr 320px}
+aside{background:#fffdf6;padding:22px;overflow:auto;overflow-wrap:anywhere}
+aside,svg{height:calc(100vh - 80px)}
+svg{width:100%;touch-action:none;background:radial-gradient(#d2d2bd 1px,transparent 1px) 0 0/20px 20px}
+g.note{cursor:pointer;font: bold 16px Georgia}
+.note rect{fill:#bbdfd3;stroke:#214648;stroke-width:2}
+.alone rect{fill:#ffd2ad}
+.note:hover rect,.note:focus rect,.active rect{fill:#ffe181;stroke-width:3}
+path.link{fill:none;stroke:#49787b;stroke-width:2}
+summary{padding:12px 0;cursor:pointer;font-weight:600}
+details{border-top:1px solid #ddd}
+aside button{margin:3px;text-align:left}
+@media(max-width:760px){main{display:block}svg{height:56vh}aside{height:auto}}
+</style>
+<header><h1>Карта заметок</h1><nav>
+<input id="query" type="search" placeholder="Поиск по пути" aria-label="Поиск по пути">
+<button id="minus">−</button><button id="plus">+</button><button id="reset">Вся карта</button>
+</nav></header>
+<main><svg id="paper" xmlns="http://www.w3.org/2000/svg" aria-label="Связи заметок">
+<defs><marker id="tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#49787b"/></marker></defs>
+<g id="lines"></g><g id="cards"></g></svg>
+<aside><strong id="count"></strong><section id="info"></section><div id="issues"></div></aside></main>
+<script>
+"use strict";
+const data=__DATA__;
+const el=id=>document.getElementById(id);
+const paper=el("paper"), points=new Map(), isolated=new Set(data.isolated);
+function shape(parent,type,attrs){
+  const node=document.createElementNS(paper.namespaceURI,type);
+  for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+  parent.append(node);
+  return node;
+}
+const cols=Math.ceil(Math.sqrt(data.nodes.length || 1));
+data.nodes.forEach((name,i)=>{
+  const group=shape(el("cards"),"g",{class:isolated.has(name)?"note alone":"note",tabindex:0,role:"button","aria-label":name});
+  shape(group,"title",{}).textContent=name;
+  shape(group,"rect",{x:-85,y:-23,width:170,height:46,rx:13});
+  const label=name.split("/").pop().slice(0,-3);
+  shape(group,"text",{"text-anchor":"middle",y:5,fill:"#203b40"}).textContent=label.length>15?label.slice(0,13)+"...":label;
+  points.set(name,{group,x:130+i%cols*260,y:90+Math.floor(i/cols)*180});
+});
+const edges=data.edges.map(([a,b])=>({a,b,line:shape(el("lines"),"path",{class:"link","marker-end":"url(#tip)"})}));
+function draw(){
+  for(const {group,x,y} of points.values()) group.setAttribute("transform","translate("+x+" "+y+")");
+  for(const {a,b,line} of edges){
+    const u=points.get(a),v=points.get(b),dx=v.x-u.x,dy=v.y-u.y;
+    const x=(u.x+v.x)/2-dy*.22,y=(u.y+v.y)/2+dx*.22;
+    const k=1/Math.max(1,Math.abs(x-v.x)/86,Math.abs(y-v.y)/24);
+    line.setAttribute("d",["M",u.x,u.y,"Q",x,y,v.x+(x-v.x)*k,v.y+(y-v.y)*k].join(" "));
+  }
+}
+let cx,cy,w,h;
+function view(){paper.setAttribute("viewBox",[cx-w/2,cy-h/2,w,h].join(" "))}
+function fit(){
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const {x,y} of points.values()){
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  if(!points.size) left=right=top=bottom=0;
+  cx=(left+right)/2;cy=(top+bottom)/2;
+  w=right-left+260+(bottom-top)*.25;h=bottom-top+180+(right-left)*.25;view();
+}
+function zoom(k){w*=k;h*=k;view()}
+el("plus").onclick=()=>zoom(.8);
+el("minus").onclick=()=>zoom(1.25);
+el("reset").onclick=fit;
+el("count").textContent="Заметок "+points.size+" · Связей "+edges.length;
+draw();fit();
+</script></html>
