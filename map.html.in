@@ -81,4 +81,72 @@ el("minus").onclick=()=>zoom(1.25);
 el("reset").onclick=fit;
 el("count").textContent="Заметок "+points.size+" · Связей "+edges.length;
 draw();fit();
+const info=el("info");
+function button(parent,name){
+  const btn=document.createElement("button");
+  btn.textContent=name;
+  btn.onclick=()=>select(name,true);
+  parent.append(btn);
+}
+function heading(parent,text){
+  const title=document.createElement("h3");
+  title.textContent=text;parent.append(title);
+}
+function highlight(names,current){
+  for(const [name,{group}] of points){
+    group.classList.toggle("active",name===current);
+    group.style.opacity=names.has(name)?1:.18;
+  }
+  for(const {line,a,b} of edges)
+    line.style.opacity=(current?a===current||b===current:names.has(a)||names.has(b))?1:.09;
+}
+function select(name,center){
+  el("query").value="";
+  info.replaceChildren();heading(info,name);
+  const near=new Set([name]);
+  for(const [label,key,other] of [["Ведёт к","a","b"],["Ссылаются","b","a"]]){
+    const list=edges.filter(edge=>edge[key]===name);
+    if(list.length) heading(info,label);
+    for(const edge of list){near.add(edge[other]);button(info,edge[other])}
+  }
+  if(isolated.has(name)) heading(info,"Нет связей");
+  highlight(near,name);
+  if(center){const p=points.get(name);cx=p.x;cy=p.y;w=650;h=420;view()}
+}
+function search(){
+  const q=el("query").value.trim().toLowerCase();
+  const matches=data.nodes.filter(n=>n.toLowerCase().includes(q));
+  highlight(new Set(matches));info.replaceChildren();
+  if(q){
+    heading(info,"Найдено "+matches.length);
+    for(const name of matches) button(info,name);
+  }else{
+    const hint=document.createElement("p");
+    hint.textContent=points.size?"Выбери заметку, чтобы увидеть её связи. Персиковым отмечены сироты.":"В папке нет Markdown-заметок.";
+    info.append(hint);
+  }
+}
+el("query").oninput=search;
+el("reset").onclick=()=>{el("query").value="";search();fit()};
+for(const [key,title] of Object.entries({isolated:"Сироты",missing:"Битые ссылки",ambiguous:"Неоднозначные ссылки",sameName:"Одинаковые имена",sameText:"Одинаковый текст"})){
+  const box=document.createElement("details"),summary=document.createElement("summary");
+  summary.textContent=title+" · "+data[key].length;box.append(summary);
+  for(const item of data[key]){
+    const row=document.createElement("p");
+    if(key==="isolated") button(row,item);
+    else if(key==="missing"||key==="ambiguous"){
+      button(row,item[0]);row.append(" [["+item[1]+"]]");
+      for(const candidate of item[2]||[]) button(row,candidate);
+    }else for(const name of item) button(row,name);
+    box.append(row);
+  }
+  el("issues").append(box);
+}
+for(const [name,{group}] of points){
+  group.onclick=()=>select(name,false);
+  group.onkeydown=e=>{
+    if(["Enter"," "].includes(e.key)){e.preventDefault();select(name,false)}
+  };
+}
+search();
 </script></html>
