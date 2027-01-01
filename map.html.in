@@ -149,4 +149,25 @@ for(const [name,{group}] of points){
   };
 }
 search();
+let drag=null;
+paper.onpointerdown=e=>{
+  if(drag||e.button!==0) return;
+  const group=e.target.closest(".note");
+  const point=group?points.get(group.getAttribute("aria-label")):null;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,point,
+        startX:point?point.x:cx,startY:point?point.y:cy,
+        scale:paper.getScreenCTM().a};
+  (group||paper).setPointerCapture(e.pointerId);
+};
+paper.onpointermove=e=>{
+  if(!drag||e.pointerId!==drag.id) return;
+  const dx=(e.clientX-drag.x)/drag.scale,dy=(e.clientY-drag.y)/drag.scale;
+  if(drag.point){
+    drag.point.x=drag.startX+dx;drag.point.y=drag.startY+dy;draw();
+  }else{
+    cx=drag.startX-dx;cy=drag.startY-dy;view();
+  }
+};
+paper.onlostpointercapture=e=>{if(drag?.id===e.pointerId) drag=null};
+paper.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.15:1/1.15)};
 </script></html>
